@@ -823,8 +823,9 @@ const acilisBitti = new Promise(son => {
       </div>
       <div class="kart"><h4>Bu sürümde</h4>
         <ul class="hk-liste">
+          <li><b>Tema seçici</b> (1.0.5): seçili tema, sayfa ilk açıldığında da işaretli görünüyor</li>
           <li><b>Çift basılan tuşlar</b> (1.0.4): tek basışın iki kez sayılması düzeltildi (klavye yazılımını güncelle)</li>
-          <li><b>Diğer USB cihazları yavaşlamıyor</b> (1.0.4): klavye takılı değilken mikrofon gibi cihazlar artık yoklanmıyor</li>
+          <li><b>Diğer USB cihazları yavaşlamıyor</b> (1.0.4): klavye takılı değilken diğer cihazlar artık yoklanmıyor</li>
           <li><b>Birlikte basılan tuşlar</b> (1.0.3): tuş atamada bir tuşa iki tuş daha ekleme</li>
           <li><b>Rehber ve yenilikler</b> (1.0.3): ilk açılışta kısa tanıtım, güncellemeden sonra yenilikler penceresi</li>
           <li><b>Hızlı tema butonu ve hatırlanan pencere</b> (1.0.3): boyut, konum ve son sayfa korunur</li>
@@ -1732,7 +1733,7 @@ addEventListener("pagehide", () => navigator.sendBeacon("/api/kapat"));
 /* ------------ Ana sayfa ------------ */
 let bilgi = null, bagli = false;
 const sahneKap = tuval.parentNode;
-const SURUM = "1.0.4", SURUM_TARIH = "31 Aralık 2026";
+const SURUM = "1.0.5", SURUM_TARIH = "31 Aralık 2026";
 function hakkindaAc() {
   document.body.classList.remove("anasayfa", "kenarsayfa", "acilissayfa", "araclar", "otomasyon", "tusatama", "istatistik"); document.body.classList.add("hakkinda"); $("otoGit").classList.remove("secili"); $("tusGit").classList.remove("secili"); $("isGit").classList.remove("secili"); $("kenarGit").classList.remove("secili"); $("acGit").classList.remove("secili"); $("araclarGit").classList.remove("secili");
   $("anaGit").classList.remove("secili"); $("hakkindaGit").classList.add("secili");
@@ -1963,9 +1964,14 @@ function parcaTasi() {
   document.querySelectorAll(".parcali").forEach(p => {
     const is = p.querySelector(".parca-isaret"), sec = p.querySelector("button.secili");
     if (!is || !sec || !sec.offsetWidth) return;
+    const ilk = !is.style.width; // ilk kez görünüyorsa kaymadan yerinde belirsin
+    if (ilk) is.style.transition = "none";
     is.style.transform = `translateX(${sec.offsetLeft}px)`; is.style.width = sec.offsetWidth + "px";
+    if (ilk) { void is.offsetWidth; is.style.transition = ""; }
   });
 }
+// Gizli sayfadaki seçicinin genişliği 0'dır, işaret çizilemez: sayfa açılıp seçici görününce yerleştir
+{ const gozcu = new ResizeObserver(() => parcaTasi()); document.querySelectorAll(".parcali").forEach(p => gozcu.observe(p)); }
 // Sayıları eski değerden yenisine sayarak değiştir
 function sayiYaz(el, hedef, bicim) {
   const bas = el._deger ?? hedef, t0 = performance.now(); el._deger = hedef;
@@ -2445,10 +2451,10 @@ $("kdKaldir").onclick = async () => {
 };
 /* ------------ Yenilikler: güncellemeden sonraki ilk açılışta bir kez ------------ */
 const YENILIKLER = [
+  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 2v12a6 6 0 0 0 0-12z" fill="currentColor"/></svg>', b: "Seçili tema hemen görünüyor", m: "Yedek ve güncelleme sayfası ilk açıldığında hiçbir tema seçili değilmiş gibi duruyordu."},
   {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 2.2a3.3 3.3 0 0 0-4 4.3L2 10.7a1.3 1.3 0 0 0 1.9 1.9l4.2-4.2a3.3 3.3 0 0 0 4.3-4l-2 2-1.6-.5-.5-1.6z"/></svg>', b: "Çift basılan tuşlar düzeldi", m: "Caps Lock gibi tuşlar tek basışta iki kez basılmış sayılabiliyordu. Bunun için klavye yazılımını güncelle."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 2.2a3.3 3.3 0 0 0-4 4.3L2 10.7a1.3 1.3 0 0 0 1.9 1.9l4.2-4.2a3.3 3.3 0 0 0 4.3-4l-2 2-1.6-.5-.5-1.6z"/></svg>', b: "Mikrofon gecikmesi düzeldi", m: "Klavye takılı değilken Volt diğer USB cihazlarını yokluyor, bazı mikrofonların sessiz tuşunu geciktiriyordu."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/></svg>', b: "Daha hafif", m: "Yüksek yenileme hızlı ekranlarda ve arka planda başlarken daha az işlemci kullanır."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 5.5h13"/></svg>', b: "Yükleme ekranı", m: "Volt açılırken klavye aranana kadar kısa bir açılış ekranı gösterilir."}
+  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 2.2a3.3 3.3 0 0 0-4 4.3L2 10.7a1.3 1.3 0 0 0 1.9 1.9l4.2-4.2a3.3 3.3 0 0 0 4.3-4l-2 2-1.6-.5-.5-1.6z"/></svg>', b: "Diğer USB cihazları yavaşlamıyor", m: "Klavye takılı değilken Volt diğer USB cihazlarını sürekli yokluyor, bazılarının geç tepki vermesine yol açıyordu."},
+  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/></svg>', b: "Daha hafif", m: "Yüksek yenileme hızlı ekranlarda ve arka planda başlarken daha az işlemci kullanır."}
 ];
 function yenilikGoster() {
   $("yenilikSurum").textContent = "Sürüm " + SURUM;
