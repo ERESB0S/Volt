@@ -570,9 +570,34 @@
   }
   #bildirim.goster { opacity: 1; transform: translate(-50%, 0) scale(1); }
   #bildirim.hata { color: var(--danger-t); }
+  #acilis { position: fixed; inset: 0; z-index: 85; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bg); transition: opacity .35s ease; }
+  #acilis.bitti { opacity: 0; pointer-events: none; }
+  #acilis svg { width: 64px; height: 64px; animation: acilisNabiz 1.6s ease-in-out infinite; }
+  #acilis .ad-a { font-size: 22px; font-weight: 700; letter-spacing: 6px; color: var(--text); margin-left: 6px; }
+  #acilis .cubuk-a { width: 180px; height: 3px; border-radius: 3px; background: var(--line-2); overflow: hidden; }
+  #acilis .cubuk-a i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--text); animation: acilisDolu 3s cubic-bezier(.4,.1,.3,1) forwards; }
+  #acilis.bitti .cubuk-a i { width: 100%; animation: none; }
+  #acilis .yazi-a { font-size: 12px; color: var(--text-3); min-height: 16px; }
+  @keyframes acilisNabiz { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  @keyframes acilisDolu { 0% { width: 0; } 60% { width: 70%; } 100% { width: 92%; } }
 </style>
 </head>
 <body>
+<div id="acilis"><svg viewBox="0 0 16 16"><rect width="16" height="16" rx="3.5" fill="#18181b" stroke="#2e2e32" stroke-width=".4"/><path d="M9.3 1.6 4.2 9h3.5L6.4 14.4 11.8 6.7H8.3z" fill="#f5f5f7"/></svg><div class="ad-a">VOLT</div><div class="cubuk-a"><i></i></div><div class="yazi-a" id="acilisYazi">Başlatılıyor…</div></div>
+<script>
+// Yükleme ekranı: en az 3 sn, klavye durumu gelince kapanır, en geç 5 sn. Arka planda başlarken ve yeniden yüklemede gösterilmez.
+let acilisHazir;
+const acilisBitti = new Promise(son => {
+  let atla = document.hidden; try { atla = atla || sessionStorage.getItem("acildi") === "1"; sessionStorage.setItem("acildi", "1"); } catch {}
+  const kutu = document.getElementById("acilis");
+  if (atla) { kutu.remove(); acilisHazir = () => {}; return son(); }
+  const bas = Date.now(); let bitti = false;
+  const kapat = () => { if (bitti) return; bitti = true; kutu.classList.add("bitti"); setTimeout(() => kutu.remove(), 400); son(); };
+  setTimeout(() => { const y = document.getElementById("acilisYazi"); if (y && !bitti) y.textContent = "Klavye aranıyor…"; }, 1200);
+  acilisHazir = () => setTimeout(kapat, Math.max(0, 3000 - (Date.now() - bas)));
+  setTimeout(kapat, 5000);
+});
+</script>
 <div class="baslik" id="baslik">
   <div class="ad" id="surukle"><svg viewBox="0 0 16 16"><rect width="16" height="16" rx="3.5" fill="#18181b" stroke="#2e2e32"/><path d="M9.3 1.6 4.2 9h3.5L6.4 14.4 11.8 6.7H8.3z" fill="#f5f5f7"/></svg>Volt</div>
   <button id="temaDugme" class="tema-dugme" title="Koyu / açık tema"><svg class="gunes" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.2v1.6M8 13.2v1.6M1.2 8h1.6M13.2 8h1.6M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M3.2 12.8l1.1-1.1M11.7 4.3l1.1-1.1"/></svg><svg class="ay" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1z"/></svg></button>
@@ -798,6 +823,8 @@
       </div>
       <div class="kart"><h4>Bu sürümde</h4>
         <ul class="hk-liste">
+          <li><b>Çift basılan tuşlar</b> (1.0.4): tek basışın iki kez sayılması düzeltildi (klavye yazılımını güncelle)</li>
+          <li><b>Diğer USB cihazları yavaşlamıyor</b> (1.0.4): klavye takılı değilken mikrofon gibi cihazlar artık yoklanmıyor</li>
           <li><b>Birlikte basılan tuşlar</b> (1.0.3): tuş atamada bir tuşa iki tuş daha ekleme</li>
           <li><b>Rehber ve yenilikler</b> (1.0.3): ilk açılışta kısa tanıtım, güncellemeden sonra yenilikler penceresi</li>
           <li><b>Hızlı tema butonu ve hatırlanan pencere</b> (1.0.3): boyut, konum ve son sayfa korunur</li>
@@ -1360,9 +1387,10 @@ const KENAR_SIRA = [1,2,3,4,5,-1,-1,-1,-1,0,0,1,2,3,4,5,0,0];
 
 let cizSon = 0;
 function ciz(zaman) {
-  const a = ayar; if (!a) { requestAnimationFrame(ciz); return; }
-  // Her ikinci ekran yenilemesinde çiz (~30-40 kare/sn): önizleme akıcı kalır, işlemci/ekran kartı yükü yarıya iner
-  if (zaman - cizSon < 24) { requestAnimationFrame(ciz); return; }
+  const a = ayar; if (!a) { setTimeout(() => requestAnimationFrame(ciz), 200); return; }
+  // ~40 kare/sn ile sınırla; 144/240 Hz ekranda her yenilemede boşuna uyanmamak için kalan süreyi zamanlayıcıyla bekle
+  const kalan = 24 - (zaman - cizSon);
+  if (kalan > 0) { if (kalan > 6) setTimeout(() => requestAnimationFrame(ciz), kalan - 5); else requestAnimationFrame(ciz); return; }
   cizSon = zaman;
   const t = simdi();
   onVuruslar = onVuruslar.filter(v => t - v.t < 8000);
@@ -1704,7 +1732,7 @@ addEventListener("pagehide", () => navigator.sendBeacon("/api/kapat"));
 /* ------------ Ana sayfa ------------ */
 let bilgi = null, bagli = false;
 const sahneKap = tuval.parentNode;
-const SURUM = "1.0.3", SURUM_TARIH = "14 Kasım 2026";
+const SURUM = "1.0.4", SURUM_TARIH = "31 Aralık 2026";
 function hakkindaAc() {
   document.body.classList.remove("anasayfa", "kenarsayfa", "acilissayfa", "araclar", "otomasyon", "tusatama", "istatistik"); document.body.classList.add("hakkinda"); $("otoGit").classList.remove("secili"); $("tusGit").classList.remove("secili"); $("isGit").classList.remove("secili"); $("kenarGit").classList.remove("secili"); $("acGit").classList.remove("secili"); $("araclarGit").classList.remove("secili");
   $("anaGit").classList.remove("secili"); $("hakkindaGit").classList.add("secili");
@@ -2374,7 +2402,7 @@ async function klavyeDurumAl() {
   } catch {}
 }
 setInterval(() => { if (!document.hidden && !guncellemeSuruyor) klavyeDurumAl(); }, 2000);
-klavyeDurumAl();
+klavyeDurumAl().finally(() => acilisHazir());
 $("bantGec").onclick = async () => { araclarAc(); if (await voltaGecSor()) yuklemeYap("volt", $("arGuncelNot"), $("arCubukKap"), $("arCubuk")); };
 $("bantAraclar").onclick = () => araclarAc();
 
@@ -2417,12 +2445,10 @@ $("kdKaldir").onclick = async () => {
 };
 /* ------------ Yenilikler: güncellemeden sonraki ilk açılışta bir kez ------------ */
 const YENILIKLER = [
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/><path d="M4 7h1M7.5 7h1M11 7h1M5 10h6"/></svg>', b: "Birlikte basılan tuşlar", m: "Tuş atamada bir tuşa iki tuş daha ekle. Klavye yazılımını güncellemen gerekir."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>', b: "Hızlı tema butonu", m: "Başlık çubuğundan tek tıkla koyu ya da açık tema."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 5.5h13"/></svg>', b: "Pencere hatırlanır", m: "Boyut, konum ve en son açık sayfa korunur."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="m10.5 5.5-1.6 3.4-3.4 1.6 1.6-3.4z"/></svg>', b: "Rehber", m: "Volt'u tanıtan kısa tur. Hakkında sayfasından başlatabilirsin."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/></svg>', b: "Daha hafif", m: "Arka planda önizleme durur, açıkken işlemci yükü azaldı."},
-  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 2.2a3.3 3.3 0 0 0-4 4.3L2 10.7a1.3 1.3 0 0 0 1.9 1.9l4.2-4.2a3.3 3.3 0 0 0 4.3-4l-2 2-1.6-.5-.5-1.6z"/></svg>', b: "Düzeltmeler", m: "Klavye güncellemesinde açılış animasyonu ve göstergeler korunur; kenar ışığı önizlemesi ve boş ekran sorunu düzeldi."},
+  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 2.2a3.3 3.3 0 0 0-4 4.3L2 10.7a1.3 1.3 0 0 0 1.9 1.9l4.2-4.2a3.3 3.3 0 0 0 4.3-4l-2 2-1.6-.5-.5-1.6z"/></svg>', b: "Çift basılan tuşlar düzeldi", m: "Caps Lock gibi tuşlar tek basışta iki kez basılmış sayılabiliyordu. Bunun için klavye yazılımını güncelle."},
+  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 2.2a3.3 3.3 0 0 0-4 4.3L2 10.7a1.3 1.3 0 0 0 1.9 1.9l4.2-4.2a3.3 3.3 0 0 0 4.3-4l-2 2-1.6-.5-.5-1.6z"/></svg>', b: "Mikrofon gecikmesi düzeldi", m: "Klavye takılı değilken Volt diğer USB cihazlarını yokluyor, bazı mikrofonların sessiz tuşunu geciktiriyordu."},
+  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/></svg>', b: "Daha hafif", m: "Yüksek yenileme hızlı ekranlarda ve arka planda başlarken daha az işlemci kullanır."},
+  {i: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 5.5h13"/></svg>', b: "Yükleme ekranı", m: "Volt açılırken klavye aranana kadar kısa bir açılış ekranı gösterilir."}
 ];
 function yenilikGoster() {
   $("yenilikSurum").textContent = "Sürüm " + SURUM;
@@ -2436,7 +2462,7 @@ $("yenilikPencere").addEventListener("keydown", e => { if (e.key === "Escape") $
 let yenilikDenetim = api("/api/yenilikler").then(j => {
   if (!j.goster || location.hash === "#kaldir") return false;
   try { localStorage.setItem("rehber", "1"); } catch {}
-  setTimeout(yenilikGoster, 900);
+  acilisBitti.then(() => setTimeout(yenilikGoster, 500));
   return true;
 }).catch(() => false);
 
@@ -2532,7 +2558,7 @@ addEventListener("keydown", e => {
   e.preventDefault(); e.stopPropagation();
 }, true);
 { let gordu = false; try { gordu = localStorage.getItem("rehber") === "1"; } catch {}
-  if (!gordu && !location.hash) setTimeout(() => yenilikDenetim.then(y => { if (!y) rehberBaslat(); }), 2500); }
+  if (!gordu && !location.hash) acilisBitti.then(() => setTimeout(() => yenilikDenetim.then(y => { if (!y) rehberBaslat(); }), 800)); }
 
 // Son açık sayfayı hatırla: Volt yeniden açılınca oradan devam eder
 document.querySelectorAll("#liste .oge, .alt-menu .oge").forEach(o => o.addEventListener("click", () => {

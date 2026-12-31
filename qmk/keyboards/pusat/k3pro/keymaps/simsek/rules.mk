@@ -6,5 +6,5 @@ RAW_ENABLE = yes
 # QMK'nın flash-EEPROM'u bu çipte silmeden yazıyor; kullanma. Ayarlar keymap.c'de kendi sayfamızda.
 EEPROM_DRIVER = transient
 
-# Gecikmesiz basış: basış anında gönderilir, sadece bırakış 5 ms bekletilir (varsayılan sym_defer_g her basışı 5 ms geciktirir)
+# Gecikmesiz basış: basış anında gönderilir, sadece bırakış DEBOUNCE (20 ms) kadar bekletilir (varsayılan sym_defer_g her basışı 5 ms geciktirir)
 DEBOUNCE_TYPE = asym_eager_defer_pk

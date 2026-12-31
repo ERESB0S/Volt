@@ -38,7 +38,9 @@
 #define FORCE_NKRO
 #define USB_POLLING_INTERVAL_MS 1
 
-#define DEBOUNCE 5
+/* Basış anında gönderilir; bırakış, temas 20 ms kesintisiz açık kalınca sayılır.
+ * 5 ms iken bırakırken titreyen tuşlar çift basılıyordu (ör. Caps Lock kapanıp yeniden açılıyordu). */
+#define DEBOUNCE 20
 
 /* Kilit göstergeleri (stok firmware: B13 Num, B14 Caps, B15 Scroll, B12 Win kilidi; LOW = yanık) */
 #define LED_NUM_LOCK_PIN    B13

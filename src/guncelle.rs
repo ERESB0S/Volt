@@ -38,7 +38,8 @@ pub fn yukleyici_bekle(sure: Duration) -> Result<HidDevice> {
     let mut api = HidApi::new().context("HID kütüphanesi başlatılamadı")?;
     let t0 = Instant::now();
     loop {
-        let _ = api.refresh_devices();
+        let _ = api.reset_devices();
+        let _ = api.add_devices(VID, 0); // sadece Sonix cihazları: diğer USB cihazlarını yoklama
         if let Some(d) = api
             .device_list()
             .find(|d| d.vendor_id() == VID && YUKLEYICI_PID.contains(&d.product_id()) && d.interface_number() <= 0)
@@ -110,17 +111,16 @@ pub const VOLT_PID: u16 = 0x5104;
 
 /// Klavyede şu an ne var: "volt", "orijinal", "yukleyici" ya da "yok"
 pub fn klavye_durumu() -> &'static str {
-    let Ok(api) = HidApi::new() else { return "yok" };
-    let mut d = "yok";
-    for i in api.device_list().filter(|i| i.vendor_id() == VID) {
-        match i.product_id() {
-            VOLT_PID => return "volt",
-            ORIJINAL_PID => d = "orijinal",
-            p if YUKLEYICI_PID.contains(&p) && d == "yok" => d = "yukleyici",
-            _ => {}
-        }
+    let var = |pid| crate::hid::takili(VID, pid, None);
+    if var(VOLT_PID) {
+        "volt"
+    } else if var(ORIJINAL_PID) {
+        "orijinal"
+    } else if YUKLEYICI_PID.into_iter().any(var) {
+        "yukleyici"
+    } else {
+        "yok"
     }
-    d
 }
 
 /// Orijinal yazılımdaki klavyeyi güncelleme moduna alır (Sonix Flasher'ın "Reboot to Bootloader [eVision]" komutu)
@@ -141,7 +141,8 @@ pub fn orijinalden_yukleyiciye(sure: Duration) -> Result<HidDevice> {
     std::thread::sleep(Duration::from_millis(1500));
     let t0 = Instant::now();
     loop {
-        let _ = api.refresh_devices();
+        let _ = api.reset_devices();
+        let _ = api.add_devices(VID, 0); // sadece Sonix cihazları: diğer USB cihazlarını yoklama
         let adaylar: Vec<_> = api
             .device_list()
             .filter(|d| d.vendor_id() == VID && (YUKLEYICI_PID.contains(&d.product_id()) || d.product_id() == ORIJINAL_PID) && d.interface_number() <= 0)
@@ -172,10 +173,8 @@ pub fn orijinal_bekle(sure: Duration) -> Result<()> {
         std::thread::sleep(Duration::from_millis(500));
         if klavye_durumu() == "orijinal" {
             // Hâlâ yükleyicide olabilir (aynı kimlik): klavye arayüzü (1) görünüyorsa yazılım çalışıyordur
-            if let Ok(api) = HidApi::new() {
-                if api.device_list().any(|d| d.vendor_id() == VID && d.product_id() == ORIJINAL_PID && d.interface_number() == 1) {
-                    return Ok(());
-                }
+            if crate::hid::takili(VID, ORIJINAL_PID, Some(1)) {
+                return Ok(());
             }
         }
         if t0.elapsed() > sure {

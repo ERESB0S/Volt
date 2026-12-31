@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use hidapi::{HidApi, HidDevice};
+use hidapi::HidDevice;
 
 const VID: u16 = 0x0C45;
 const PID: u16 = 0x5104;
@@ -65,7 +65,7 @@ const BOYA_LED: usize = 140;
 
 /// Volt ile birlikte gelen klavye yazılımı ve haberleşme sürümü. Klavyedeki daha eskiyse güncelleme önerilir.
 const YAZILIM: &[u8] = include_bytes!("../../firmware/volt_k3pro.bin");
-const YAZILIM_PROTOKOL: u8 = 17;
+const YAZILIM_PROTOKOL: u8 = 18;
 
 /// Yazılım güncellenirken diğer iş parçacıkları klavyeye dokunmasın
 static GUNCELLENIYOR: AtomicBool = AtomicBool::new(false);
@@ -736,7 +736,7 @@ fn otomasyon_baslat() {
             }
             let o = oto_al();
             // Mikrofon: değişince hemen, sonra 2 sn'de bir tazele (klavye 6 sn haber alamazsa kendisi söndürür)
-            let sessiz = o.mikrofon && pusat_rgb::izle::mikrofon_sessiz().unwrap_or(false);
+            let sessiz = o.mikrofon && pusat_rgb::hid::takili(VID, PID, None) && pusat_rgb::izle::mikrofon_sessiz().unwrap_or(false);
             if mik_son != Some(sessiz) || (sessiz && mik_zaman.elapsed() > Duration::from_secs(2)) {
                 if surum9() && ham(KMT_UYARI, &[0, 0, 0, 0xFF, sessiz as u8]).is_ok() {
                     mik_son = Some(sessiz);
@@ -1202,7 +1202,7 @@ fn hex_coz(s: &str) -> Option<[u8; 3]> {
 /// Klavyeye bir komut gönderir, cevabı (durum, ayar) olarak döner.
 /// Açık klavye bağlantısı: her istekte cihazları baştan taramak yavaş (yüzlerce ms),
 /// bu yüzden bir kez açılıp saklanır; hata olursa kapatılıp yeniden açılır.
-static CIHAZ: Mutex<Option<(HidApi, HidDevice)>> = Mutex::new(None);
+static CIHAZ: Mutex<Option<HidDevice>> = Mutex::new(None);
 
 fn klavye(komut: u8, ayar: Option<&Ayar>) -> Result<(u8, Ayar)> {
     let c = match ayar { Some(a) => ham(komut, &a.baytlar())?, None => ham(komut, &[])? };
@@ -1289,7 +1289,7 @@ fn ham(komut: u8, veri: &[u8]) -> Result<[u8; 32]> {
         if kilit.is_none() {
             *kilit = Some(cihaz_ac()?);
         }
-        match konus(&kilit.as_ref().unwrap().1, komut, veri) {
+        match konus(kilit.as_ref().unwrap(), komut, veri) {
             Ok(r) => return Ok(r),
             Err(e) => {
                 *kilit = None;
@@ -1302,19 +1302,10 @@ fn ham(komut: u8, veri: &[u8]) -> Result<[u8; 32]> {
     unreachable!()
 }
 
-fn cihaz_ac() -> Result<(HidApi, HidDevice)> {
-    let api = HidApi::new().context("HID kütüphanesi başlatılamadı")?;
-    let info = api
-        .device_list()
-        .find(|d| {
-            d.vendor_id() == VID
-                && d.product_id() == PID
-                && d.usage_page() == RAW_USAGE_PAGE
-                && d.usage() == RAW_USAGE
-        })
-        .context("Klavye bulunamadı. Kablo takılı mı, özel yazılım (K3 Pro QMK) yüklü mü?")?;
-    let dev = info.open_device(&api).context("Klavye açılamadı")?;
-    Ok((api, dev))
+fn cihaz_ac() -> Result<HidDevice> {
+    // Klavye takılı değilken arka plandaki döngüler bunu sürekli çağırır: diğer USB cihazlarına dokunmamalı (bkz. hid.rs)
+    pusat_rgb::hid::ac(VID, PID, |d| d.usage_page() == RAW_USAGE_PAGE && d.usage() == RAW_USAGE)?
+        .context("Klavye bulunamadı. Kablo takılı mı, özel yazılım (K3 Pro QMK) yüklü mü?")
 }
 
 fn konus(dev: &HidDevice, komut: u8, veri: &[u8]) -> Result<[u8; 32]> {
@@ -1944,6 +1935,8 @@ enum Olay {
     Canli,
     /// Sayfa cevap vermedi: yeniden yükle
     Yenile,
+    /// Sayfa yüklendi: pencere gizliyse WebView'i yeniden gizle
+    Yuklendi,
 }
 
 /// Pencerenin son konumu ve boyutu: "x y genişlik yükseklik büyük" (fiziksel piksel)
@@ -2095,7 +2088,20 @@ fn pencere(arka: bool) -> Result<()> {
         yenilik_denetle(v);
     }
     let mut baglam = WebContext::new(veri);
-    let gorunum = WebViewBuilder::new_with_web_context(&mut baglam)
+    let mut kurucu = WebViewBuilder::new_with_web_context(&mut baglam);
+    // Geliştirme: VOLT_HATA_AYIKLA=port verilirse sayfaya DevTools protokolüyle bağlanılabilir
+    if let Ok(port) = std::env::var("VOLT_HATA_AYIKLA") {
+        kurucu = kurucu.with_additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}"
+        ));
+    }
+    let gorunum = kurucu
+        // Sayfa yüklenince pencere gizliyse WebView'i de gizle: arkada başlarken erken set_visible(false) WebView2'de etkisiz kalabiliyor
+        .with_on_page_load_handler(|o, _| {
+            if matches!(o, wry::PageLoadEvent::Finished) {
+                olay_gonder(Olay::Yuklendi);
+            }
+        })
         .with_url(format!("http://127.0.0.1:{PORT}/{}", if KALDIR_MODU.load(Ordering::Relaxed) { "#kaldir" } else { "" }))
         .with_background_color(if acik_tema { (220, 220, 225, 255) } else { (10, 10, 11, 255) })
         .with_devtools(false)
@@ -2168,6 +2174,13 @@ fn pencere(arka: bool) -> Result<()> {
             }
             Event::UserEvent(Olay::Canli) => {
                 SAYFA_CANLI.fetch_add(1, Ordering::SeqCst);
+            }
+            Event::UserEvent(Olay::Yuklendi) => {
+                if !pen.is_visible() || pen.is_minimized() {
+                    // Zaten gizli sayılıyorsa SetIsVisible(false) bir şey değiştirmez: önce aç, sonra kapat
+                    let _ = gorunum.set_visible(true);
+                    let _ = gorunum.set_visible(false);
+                }
             }
             Event::UserEvent(Olay::Yenile) => {
                 let _ = gorunum.load_url(&sayfa_adres);

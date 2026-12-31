@@ -297,7 +297,7 @@ enum {
     KMT_TUS_EK_OKU = 0xBA, // [2]=baş LED: cevap [4..31] 14 tuşun ek tuşları (u16: ek1 | ek2 << 8) (sürüm 17)
     KMT_TUS_EK_YAZ = 0xBB, // KMT_TUS_YAZ ile aynı biçim; ek tuş tablosu (sürüm 17)
     KMT_SAYAC      = 0xB9, // [2]=baş LED [3]=1: okununca sıfırla; cevap [4..31] 14 LED x u16 basış sayısı
-    PROTOKOL_SUR = 17,
+    PROTOKOL_SUR = 18, // 18: DEBOUNCE 5 -> 20 ms (çift basış düzeltmesi), komutlar 17 ile aynı
 };
 
 static uint32_t tus_sayaci = 0; // açılıştan beri basılan tuş sayısı
